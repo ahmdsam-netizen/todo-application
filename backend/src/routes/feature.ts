@@ -1,6 +1,17 @@
 import express from "express"
+import * as z from "zod"
 import {prisma} from "../lib/prisma.js"
 import { authMiddlewares } from "../middlewares/middleware.js";
+
+const Post = z.object({
+    title : z.string().max(50) ,
+    description : z.string().max(100).optional()
+})
+
+const Search = z.object({
+    filter : z.string().optional() ,
+    day : z.string()
+})
 
 const featureRouter = express.Router() ;
 featureRouter.use(express.json())
@@ -10,6 +21,10 @@ featureRouter.get("/search" , authMiddlewares , async (req , res) => {
     try{
         const { day , filter } = req.query
         // console.log(req.user.userName) // To print the userName - got through token provided by user
+        const inputCheck = Search.safeParse({filter : filter , day : day})
+        if(!inputCheck.success){
+            return res.status(400).json({ "message": "Invalid inputs" })
+        }
         
         const filterString = typeof filter == 'string' ? filter : undefined
         const today = new Date();
@@ -48,11 +63,14 @@ featureRouter.get("/search" , authMiddlewares , async (req , res) => {
 featureRouter.post("/add" , authMiddlewares , async (req , res) => {
     try{
         const {title , description} = req.body 
-        if(!title){
-            res.json({
-                "message" : "Title is required to be filled"
+
+        const inputCheck = Post.safeParse({title : title , description : description})
+        if(!inputCheck.success){
+            return res.json({
+                "message" : "Input are not as required"
             })
         }
+
         const todo = await prisma.todo.create({
             data : {
                 title : title ,
@@ -128,11 +146,6 @@ featureRouter.delete("/remove/:id" , authMiddlewares , async (req , res) => {
                 authorName : req.user.userName
             }
         })
-        if(!got){
-            return res.status(200).json({
-                "error" : "Todo with such id does not exists"
-            })
-        }
         res.status(200).json({
             "message" : "Todo has been deleted permanently"
         })
